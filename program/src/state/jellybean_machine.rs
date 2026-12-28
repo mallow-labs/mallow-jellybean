@@ -96,14 +96,16 @@ impl JellybeanMachine {
     }
 
     /// The most a draw can charge its payer depending on the item it lands on, over
-    /// the items that can still be drawn, and whether any of those pays the print fee.
+    /// the items that can still be drawn, plus whether any of those carries an
+    /// escrow deposit or pays the print fee.
     /// Reads the fields in place: this runs on every draw, over up to 255 items.
-    pub fn get_max_item_charge(&self, account_data: &[u8]) -> Result<(u64, bool)> {
+    pub fn get_max_item_charge(&self, account_data: &[u8]) -> Result<MaxItemCharge> {
         let print_fee = self
             .print_fee_config
             .as_ref()
             .map_or(0, |config| config.amount);
         let mut max_charge = 0u64;
+        let mut has_escrow = false;
         let mut print_fee_due = false;
 
         for index in 0..self.items_loaded as usize {
@@ -123,11 +125,13 @@ impl JellybeanMachine {
                 continue;
             }
 
-            let mut charge = u64::from_le_bytes(*array_ref![
+            let escrow = u64::from_le_bytes(*array_ref![
                 account_data,
                 position + LOADED_ITEM_ESCROW_AMOUNT_OFFSET,
                 8
             ]);
+            has_escrow |= escrow > 0;
+            let mut charge = escrow;
 
             // Is master edition?
             if supply_loaded > 1 {
@@ -140,8 +144,18 @@ impl JellybeanMachine {
             max_charge = max_charge.max(charge);
         }
 
-        Ok((max_charge, print_fee_due))
+        Ok(MaxItemCharge {
+            max_charge,
+            has_escrow,
+            print_fee_due,
+        })
     }
+}
+
+pub struct MaxItemCharge {
+    pub max_charge: u64,
+    pub has_escrow: bool,
+    pub print_fee_due: bool,
 }
 
 pub const FEE_ACCOUNT_SIZE: usize = 32 + 2;

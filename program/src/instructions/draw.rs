@@ -1,6 +1,7 @@
 use crate::{
     assert_keys_equal, constants::AUTHORITY_SEED, events::DrawItemEvent, JellybeanError,
-    JellybeanMachine, JellybeanState, LoadedItem, Prize, UnclaimedPrizes,
+    JellybeanMachine, JellybeanState, MaxItemCharge, Prize, UnclaimedPrizes,
+    LOADED_ITEM_ESCROW_AMOUNT_OFFSET, LOADED_ITEM_SIZE, LOADED_ITEM_SUPPLY_LOADED_OFFSET,
     LOADED_ITEM_SUPPLY_REDEMED_OFFSET,
 };
 use anchor_lang::{
@@ -137,11 +138,6 @@ pub fn draw<'info>(ctx: Context<'info, Draw<'info>>) -> Result<()> {
 
     let prize = process_draw(jellybean_machine, accounts)?;
 
-    msg!(
-        "Drew item at index: {} edition: {}",
-        prize.item_index,
-        prize.edition_number
-    );
     // Append prize to unclaimed_prizes - this should now have enough space
     unclaimed_prizes.prizes.push(prize);
 
@@ -174,7 +170,11 @@ pub(crate) fn process_draw<'a>(
     // the payer's balance and accounts. Anything that can fail on one item alone
     // would let a buyer revert the outcomes they do not want, so it has to fail
     // here, before the item is known, on every outcome alike.
-    let (max_item_charge, print_fee_due) = {
+    let MaxItemCharge {
+        max_charge: max_item_charge,
+        has_escrow,
+        print_fee_due,
+    } = {
         let account_info = jellybean_machine.to_account_info();
         let account_data = account_info.data.borrow();
         jellybean_machine.get_max_item_charge(&account_data)?
@@ -232,19 +232,20 @@ pub(crate) fn process_draw<'a>(
     }
 
     // (2) selecting an item to mint
-    let recent_slothashes = &accounts.recent_slothashes;
-    let data = recent_slothashes.data.borrow();
-    let most_recent = array_ref![data, 12, 8];
+    let most_recent = {
+        let data = accounts.recent_slothashes.data.borrow();
+        *array_ref![data, 12, 8]
+    };
 
     let clock = Clock::get()?;
     // seed for the random number is a combination of the slot_hash - timestamp
-    let seed = u64::from_le_bytes(*most_recent).saturating_sub(clock.unix_timestamp as u64);
+    let seed = u64::from_le_bytes(most_recent).saturating_sub(clock.unix_timestamp as u64);
 
-    let target_supply_index: usize =
-        seed.checked_rem(supply_loaded - jellybean_machine.supply_redeemed)
-            .ok_or(JellybeanError::NumericalOverflowError)? as usize;
+    let target_supply_index: u64 = seed
+        .checked_rem(supply_loaded - jellybean_machine.supply_redeemed)
+        .ok_or(JellybeanError::NumericalOverflowError)?;
 
-    let (prize, item) = get_prize_and_update_supply_redeemed(
+    let drawn = get_prize_and_update_supply_redeemed(
         jellybean_machine,
         jellybean_machine.items_loaded,
         target_supply_index,
@@ -260,8 +261,10 @@ pub(crate) fn process_draw<'a>(
         jellybean_machine.state = JellybeanState::SaleEnded;
     }
 
-    if item.escrow_amount > 0 {
-        // Escrow any additional amount required
+    // Always invoke the escrow transfer CPI when any remaining item has an
+    // escrow deposit (with 0 lamports for items without escrow) so every
+    // outcome consumes the same compute.
+    if has_escrow {
         transfer(
             CpiContext::new(
                 *accounts.system_program.key,
@@ -270,89 +273,126 @@ pub(crate) fn process_draw<'a>(
                     to: accounts.authority_pda,
                 },
             ),
-            item.escrow_amount,
+            drawn.escrow_amount,
         )?;
     }
 
-    // Is master edition?
-    if item.supply_loaded > 1 {
-        if let Some(print_fee_config) = &jellybean_machine.print_fee_config {
-            if print_fee_config.amount > 0 {
-                let fee_account = accounts.print_fee_account.as_ref().unwrap();
-                assert_keys_equal(
-                    fee_account.key(),
-                    print_fee_config.address,
-                    "Invalid print fee account",
-                )?;
-                // Send print fee to the print fee config address
-                transfer(
-                    CpiContext::new(
-                        *accounts.system_program.key,
-                        Transfer {
-                            from: accounts.payer.to_account_info(),
-                            to: fee_account.to_account_info(),
-                        },
-                    ),
-                    print_fee_config.amount,
-                )?;
-            }
-        }
+    // Always invoke the print fee transfer CPI when any remaining item can pay
+    // the print fee (with 0 lamports for 1/1s) so every outcome consumes the
+    // same compute. Pre-selection checks already verified print_fee_config and
+    // print_fee_account.
+    if print_fee_due {
+        let print_fee_config = jellybean_machine.print_fee_config.as_ref().unwrap();
+        let fee_account = accounts.print_fee_account.as_ref().unwrap();
+        // Is master edition (supply_loaded > 1)? Compute branchlessly; barrier
+        // the subtraction result so LLVM cannot recognize and fold `(1 - x) >> 63`
+        // back into a conditional jump.
+        let is_master_mask = ((core::hint::black_box(1u64.wrapping_sub(drawn.supply_loaded as u64))
+            as i64)
+            >> 63) as u64;
+        let fee_amount = print_fee_config.amount & is_master_mask;
+        transfer(
+            CpiContext::new(
+                *accounts.system_program.key,
+                Transfer {
+                    from: accounts.payer.to_account_info(),
+                    to: fee_account.to_account_info(),
+                },
+            ),
+            fee_amount,
+        )?;
     }
 
-    // release the data borrow
-    drop(data);
+    Ok(drawn.prize)
+}
 
-    Ok(prize)
+struct DrawnItem {
+    prize: Prize,
+    supply_loaded: u32,
+    escrow_amount: u64,
 }
 
 /// Get the prize for a given target supply index.
 /// The target supply index is the index of the item in the remaining supply across all items.
+/// Scans every loaded item branchlessly without early return so every outcome uses identical compute.
 fn get_prize_and_update_supply_redeemed(
     jellybean_machine: &mut Box<Account<'_, JellybeanMachine>>,
     items_loaded: u8,
-    target_supply_index: usize,
-) -> Result<(Prize, LoadedItem)> {
+    target_supply_index: u64,
+) -> Result<DrawnItem> {
     let account_info = jellybean_machine.to_account_info();
     let mut account_data = account_info.data.borrow_mut();
 
-    // Iterate the loaded items section of the account data
-    let mut remaining_supply_covered = 0;
+    let base_size = jellybean_machine.get_base_size();
+    let mut remaining_supply_covered: u64 = core::hint::black_box(0);
+    let mut found: u64 = 0;
+    let mut chosen_index: u64 = 0;
+    let mut chosen_position: u64 = 0;
+    let mut chosen_supply_loaded: u64 = 0;
+    let mut chosen_supply_redeemed: u64 = 0;
 
-    for i in 0..items_loaded {
-        let item = jellybean_machine.get_loaded_item_at_index(&account_data, i as usize)?;
-        let remaining_supply = item.supply_loaded - item.supply_redeemed;
+    for i in 0..items_loaded as usize {
+        let position = base_size + i * LOADED_ITEM_SIZE;
+        let supply_loaded = u32::from_le_bytes(*array_ref![
+            account_data,
+            position + LOADED_ITEM_SUPPLY_LOADED_OFFSET,
+            4
+        ]);
+        let supply_redeemed = u32::from_le_bytes(*array_ref![
+            account_data,
+            position + LOADED_ITEM_SUPPLY_REDEMED_OFFSET,
+            4
+        ]);
+        let remaining_supply = supply_loaded.saturating_sub(supply_redeemed) as u64;
+        let next_covered = remaining_supply_covered.wrapping_add(remaining_supply);
 
-        // Skip items with no remaining supply
-        if remaining_supply == 0 {
-            continue;
-        }
+        // Branchless range mask: u64::MAX iff
+        // `remaining_supply_covered <= target_supply_index < next_covered`, else 0.
+        // All operands are bounded by `MAX_ITEMS * u32::MAX < 2^40 < 2^63`, so
+        // signed differences never overflow and the sign bit gives exact comparisons.
+        // Barrier both masks before combining with `&` so LLVM cannot rewrite
+        // `ge_start & lt_end` into a short-circuit branch (`if target < covered`).
+        let ge_start = core::hint::black_box(
+            !((target_supply_index.wrapping_sub(remaining_supply_covered) as i64) >> 63),
+        );
+        let lt_end =
+            core::hint::black_box((target_supply_index.wrapping_sub(next_covered) as i64) >> 63);
+        let mask = (ge_start & lt_end) as u64;
 
-        // Check if the target index falls within this item's remaining supply
-        if target_supply_index < remaining_supply_covered + remaining_supply as usize {
-            // Update the supply_redeemed count for the item
-            let new_supply_redeemed = item
-                .supply_redeemed
-                .checked_add(1)
-                .ok_or(JellybeanError::NumericalOverflowError)?;
+        found |= mask;
+        chosen_index |= (i as u64) & mask;
+        chosen_position |= (position as u64) & mask;
+        chosen_supply_loaded |= (supply_loaded as u64) & mask;
+        chosen_supply_redeemed |= (supply_redeemed as u64) & mask;
 
-            let item_position = jellybean_machine.get_loaded_item_position(i as usize);
-            // 36 is the offset of the supply_redeemed field in the LoadedItem struct
-            let supply_redeemed_slice = &mut account_data[item_position
-                + LOADED_ITEM_SUPPLY_REDEMED_OFFSET
-                ..item_position + LOADED_ITEM_SUPPLY_REDEMED_OFFSET + 4];
-            supply_redeemed_slice.copy_from_slice(&u32::to_le_bytes(new_supply_redeemed));
-
-            return Ok((
-                Prize {
-                    item_index: i,
-                    edition_number: new_supply_redeemed,
-                },
-                item,
-            ));
-        }
-
-        remaining_supply_covered += remaining_supply as usize;
+        remaining_supply_covered = next_covered;
     }
 
-    err!(JellybeanError::IndexGreaterThanLength)
+    if found == 0 {
+        return err!(JellybeanError::IndexGreaterThanLength);
+    }
+
+    let chosen_position = chosen_position as usize;
+    let chosen_escrow_amount = u64::from_le_bytes(*array_ref![
+        account_data,
+        chosen_position + LOADED_ITEM_ESCROW_AMOUNT_OFFSET,
+        8
+    ]);
+    let new_supply_redeemed = (chosen_supply_redeemed as u32)
+        .checked_add(1)
+        .ok_or(JellybeanError::NumericalOverflowError)?;
+
+    let supply_redeemed_slice = &mut account_data[chosen_position
+        + LOADED_ITEM_SUPPLY_REDEMED_OFFSET
+        ..chosen_position + LOADED_ITEM_SUPPLY_REDEMED_OFFSET + 4];
+    supply_redeemed_slice.copy_from_slice(&u32::to_le_bytes(new_supply_redeemed));
+
+    Ok(DrawnItem {
+        prize: Prize {
+            item_index: chosen_index as u8,
+            edition_number: new_supply_redeemed,
+        },
+        supply_loaded: chosen_supply_loaded as u32,
+        escrow_amount: chosen_escrow_amount,
+    })
 }
