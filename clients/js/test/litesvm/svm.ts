@@ -6,7 +6,7 @@ import { dirname, join } from 'path';
 /**
  * Programs loaded into each LiteSVM instance.
  *
- *  - `mallow_jellybean.so` is produced by `anchor build` (repo `target/deploy`).
+ *  - `mallow_jellybean.so` is produced by `pnpm programs:build` (repo `target/deploy`).
  *  - `mpl_core.so` / `gumball_guard.so` are mainnet dumps vendored under
  *    `clients/umi/test/programs` (see that folder's `dump.sh`); the kit client's
  *    fixtures reuse them via umi for asset/guard scaffolding.
@@ -74,7 +74,7 @@ export function createSvm(): LiteSVM {
     const path = resolveArtifact(file);
     if (!path) {
       throw new Error(
-        `Missing program artifact ${file} for ${id}. Run \`anchor build\` and ensure the metaplex .so files are vendored under clients/umi/test/programs (see dump.sh).`
+        `Missing program artifact ${file} for ${id}. Run \`pnpm programs:build\` and ensure the metaplex .so files are vendored under clients/umi/test/programs (see dump.sh).`
       );
     }
     svm.addProgramFromFile(address(id), path);
