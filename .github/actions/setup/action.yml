@@ -74,7 +74,7 @@ runs:
 
     - name: Install Anchor
       if: ${{ inputs.anchor == 'true' && steps.cache-anchor-cli.outputs.cache-hit != 'true' }}
-      run: cargo install anchor-cli --version ${{ env.ANCHOR_VERSION }} --root ~/.cargo
+      run: cargo install anchor-cli --version ${{ env.ANCHOR_VERSION }} --locked --root ~/.cargo
       shell: bash
 
     - name: Add Anchor CLI To Path
