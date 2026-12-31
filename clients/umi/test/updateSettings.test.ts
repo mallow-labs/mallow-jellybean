@@ -2,11 +2,13 @@ import { generateSigner, none, some } from '@metaplex-foundation/umi';
 import { generateSignerWithSol } from '@metaplex-foundation/umi-bundle-tests';
 import test from 'ava';
 import {
+  addCoreItem,
   createJellybeanMachine,
   fetchJellybeanMachine,
+  startSale,
   updateSettings,
 } from '../src';
-import { createUmi, getDefaultFeeAccounts } from './_setup';
+import { createCoreAsset, createUmi, getDefaultFeeAccounts } from './_setup';
 
 test('it can update the settings', async (t) => {
   const umi = await createUmi();
@@ -245,5 +247,46 @@ test('it fails to update settings with a long uri', async (t) => {
 
   await t.throwsAsync(promise, {
     message: /UriTooLong/,
+  });
+});
+
+test('it fails to update settings once the sale is live', async (t) => {
+  const umi = await createUmi();
+  const jellybeanMachine = generateSigner(umi);
+
+  await (
+    await createJellybeanMachine(umi, {
+      jellybeanMachine,
+      args: {
+        uri: 'https://example.com/metadata.json',
+        feeAccounts: getDefaultFeeAccounts(umi.identity.publicKey),
+      },
+    })
+  ).sendAndConfirm(umi);
+
+  const asset = await createCoreAsset(umi);
+  await addCoreItem(umi, {
+    jellybeanMachine: jellybeanMachine.publicKey,
+    asset: asset.publicKey,
+  }).sendAndConfirm(umi);
+
+  await startSale(umi, {
+    jellybeanMachine: jellybeanMachine.publicKey,
+  }).sendAndConfirm(umi);
+
+  const promise = updateSettings(umi, {
+    jellybeanMachine: jellybeanMachine.publicKey,
+    args: {
+      uri: 'https://rug.example.com/metadata.json',
+      feeAccounts: getDefaultFeeAccounts(generateSigner(umi).publicKey),
+      printFeeConfig: some({
+        address: generateSigner(umi).publicKey,
+        amount: 1_000_000_000n,
+      }),
+    },
+  }).sendAndConfirm(umi);
+
+  await t.throwsAsync(promise, {
+    message: /InvalidState/,
   });
 });

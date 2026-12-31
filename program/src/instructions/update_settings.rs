@@ -7,11 +7,12 @@ use anchor_lang::prelude::*;
 /// Initializes a new jellybean machine.
 #[derive(Accounts)]
 pub struct UpdateSettings<'info> {
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     #[account(
         mut,
         has_one = authority,
-        constraint = jellybean_machine.state != JellybeanState::SaleEnded @ JellybeanError::InvalidState
+        constraint = jellybean_machine.state == JellybeanState::None @ JellybeanError::InvalidState
     )]
     jellybean_machine: Box<Account<'info, JellybeanMachine>>,
 

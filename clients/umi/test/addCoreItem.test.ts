@@ -285,8 +285,61 @@ for (const plugin of [
   { type: 'PermanentTransferDelegate' },
   { type: 'PermanentFreezeDelegate', frozen: false },
   { type: 'PermanentBurnDelegate' },
-  oraclePlugin({ burn: [CheckResult.CAN_REJECT] }),
 ]) {
+  test(`it accepts an asset carrying ${plugin.type}`, async (t) => {
+    const umi = await createUmi();
+    const jellybeanMachine = await createEmptyMachine(umi);
+    const asset = await createCoreAsset(umi, { plugins: [plugin as any] });
+
+    await addCoreItem(umi, {
+      jellybeanMachine,
+      asset: asset.publicKey,
+    }).sendAndConfirm(umi);
+
+    const { itemsLoaded } = await fetchJellybeanMachineWithItems(
+      umi,
+      jellybeanMachine
+    );
+    t.is(itemsLoaded, 1);
+  });
+
+  test(`it accepts an asset whose collection carries ${plugin.type}`, async (t) => {
+    const umi = await createUmi();
+    const jellybeanMachine = await createEmptyMachine(umi);
+    const collectionSigner = await createCollectionWithPlugins(umi, [plugin]);
+    const collection = await fetchCollection(umi, collectionSigner.publicKey);
+    const asset = await createCoreAsset(umi, { plugins: [], collection });
+
+    await addCoreItem(umi, {
+      jellybeanMachine,
+      asset: asset.publicKey,
+      collection: collectionSigner.publicKey,
+    }).sendAndConfirm(umi);
+
+    const { itemsLoaded } = await fetchJellybeanMachineWithItems(
+      umi,
+      jellybeanMachine
+    );
+    t.is(itemsLoaded, 1);
+  });
+}
+
+test('it refuses an asset that is currently frozen via PermanentFreezeDelegate', async (t) => {
+  const umi = await createUmi();
+  const jellybeanMachine = await createEmptyMachine(umi);
+  const asset = await createCoreAsset(umi, {
+    plugins: [{ type: 'PermanentFreezeDelegate', frozen: true } as any],
+  });
+
+  await t.throwsAsync(() =>
+    addCoreItem(umi, {
+      jellybeanMachine,
+      asset: asset.publicKey,
+    }).sendAndConfirm(umi)
+  );
+});
+
+for (const plugin of [oraclePlugin({ burn: [CheckResult.CAN_REJECT] })]) {
   test(`it refuses an asset carrying ${plugin.type}`, async (t) => {
     const umi = await createUmi();
     const jellybeanMachine = await createEmptyMachine(umi);
@@ -325,7 +378,7 @@ test('it refuses an asset of a collection left out of the accounts', async (t) =
   const umi = await createUmi();
   const jellybeanMachine = await createEmptyMachine(umi);
   const collectionSigner = await createCollectionWithPlugins(umi, [
-    { type: 'PermanentTransferDelegate' },
+    oraclePlugin({ burn: [CheckResult.CAN_REJECT] }),
   ]);
   const collection = await fetchCollection(umi, collectionSigner.publicKey);
   const asset = await createCoreAsset(umi, { plugins: [], collection });
@@ -344,7 +397,7 @@ test('it refuses an asset passed with a collection it is not in', async (t) => {
   const umi = await createUmi();
   const jellybeanMachine = await createEmptyMachine(umi);
   const realCollectionSigner = await createCollectionWithPlugins(umi, [
-    { type: 'PermanentTransferDelegate' },
+    oraclePlugin({ burn: [CheckResult.CAN_REJECT] }),
   ]);
   const otherCollection = await createCollectionWithPlugins(umi, []);
   const collection = await fetchCollection(umi, realCollectionSigner.publicKey);
@@ -479,10 +532,6 @@ for (const [name, getPlugins] of [
     (umi: Umi) => [masterEdition({ authority: secondKeyAuthority(umi) })],
   ],
   [
-    'a permanent delegate',
-    () => [masterEdition(), { type: 'PermanentBurnDelegate' }],
-  ],
-  [
     'an oracle that can veto the print',
     () => [masterEdition(), oraclePlugin({ create: [CheckResult.CAN_REJECT] })],
   ],
@@ -502,6 +551,29 @@ for (const [name, getPlugins] of [
     );
   });
 }
+
+test('it accepts a master edition with a permanent delegate (including address authority)', async (t) => {
+  const umi = await createUmi();
+  const jellybeanMachine = await createEmptyMachine(umi);
+  const collection = await createCollectionWithPlugins(umi, [
+    masterEdition(),
+    {
+      type: 'PermanentBurnDelegate',
+      authority: secondKeyAuthority(umi),
+    },
+  ]);
+
+  await addCoreItem(umi, {
+    jellybeanMachine,
+    collection: collection.publicKey,
+  }).sendAndConfirm(umi);
+
+  const { itemsLoaded } = await fetchJellybeanMachineWithItems(
+    umi,
+    jellybeanMachine
+  );
+  t.is(itemsLoaded, 1);
+});
 
 test('it can add a master edition whose update delegate was revoked', async (t) => {
   const umi = await createUmi();

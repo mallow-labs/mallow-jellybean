@@ -58,19 +58,34 @@ pub struct AddCoreItem<'info> {
     system_program: Program<'info, System>,
 }
 
-/// The plugins an item may carry once it is in custody. Everything else is
-/// refused: the `Permanent*` delegates act on an asset whoever owns it, and a
-/// plugin too new for this list cannot be assumed harmless.
+/// Accepted risk: Core `Permanent*` delegate plugins are intentionally allowed.
+/// Trust is between users and sellers, and frontends warn buyers when permanent
+/// delegates are present. A currently frozen `PermanentFreezeDelegate` on a
+/// one-of-one (or its collection) is still rejected naturally by `TransferV1`
+/// into escrow.
+const PERMANENT_DELEGATE_PLUGINS: [u8; 4] = [
+    PluginType::PermanentFreezeDelegate as u8,
+    PluginType::PermanentTransferDelegate as u8,
+    PluginType::PermanentBurnDelegate as u8,
+    PluginType::PermanentFreezeExecute as u8,
+];
+
+/// The plugins an item may carry once it is in custody. Plugins too new for
+/// this list are refused rather than assumed harmless.
 ///
 /// Owner-managed delegates are safe here because mpl-core hands them back to the
-/// new owner, the authority PDA, on the transfer into custody.
-const LOADABLE_PLUGINS: [u8; 13] = [
+/// new owner, the authority PDA, on the transfer into custody. `Permanent*`
+/// delegates are allowed by product policy (frontends warn buyers).
+const LOADABLE_PLUGINS: [u8; 17] = [
     PluginType::Royalties as u8,
     PluginType::FreezeDelegate as u8,
     PluginType::BurnDelegate as u8,
     PluginType::TransferDelegate as u8,
     PluginType::UpdateDelegate as u8,
+    PluginType::PermanentFreezeDelegate as u8,
     PluginType::Attributes as u8,
+    PluginType::PermanentTransferDelegate as u8,
+    PluginType::PermanentBurnDelegate as u8,
     PluginType::Edition as u8,
     PluginType::MasterEdition as u8,
     PluginType::AddBlocker as u8,
@@ -78,6 +93,7 @@ const LOADABLE_PLUGINS: [u8; 13] = [
     PluginType::VerifiedCreators as u8,
     PluginType::Autograph as u8,
     PluginType::FreezeExecute as u8,
+    PluginType::PermanentFreezeExecute as u8,
 ];
 
 /// The external plugin adapters that only hold data. The rest (Oracle and the
@@ -109,8 +125,8 @@ fn fetch_plugin_registry<T: DataBlob + SolanaAccount>(
     Ok(Some(registry))
 }
 
-/// Refuses a registry holding a plugin that lets someone act on a prize the
-/// authority PDA holds.
+/// Refuses a registry holding an unknown plugin or a non-data external adapter
+/// (such as an Oracle / lifecycle hook) that can veto delivery or printing.
 fn assert_loadable_plugins(registry: &PluginRegistryV1Safe) -> Result<()> {
     require!(
         registry
@@ -130,9 +146,8 @@ fn assert_loadable_plugins(registry: &PluginRegistryV1Safe) -> Result<()> {
     Ok(())
 }
 
-/// A one-of-one stays deliverable only if nothing on it, or on the collection it
-/// belongs to, can move, freeze or burn it in custody. The collection comes from
-/// the asset, so leaving the account out cannot skip its check.
+/// Checks plugins on a one-of-one asset and its collection. The collection comes
+/// from the asset, so leaving the account out cannot skip its check.
 fn assert_asset_loadable(asset: &AccountInfo, collection: Option<&AccountInfo>) -> Result<()> {
     if let Some(registry) = fetch_plugin_registry::<BaseAssetV1>(asset)? {
         assert_loadable_plugins(&registry)?;
@@ -152,9 +167,10 @@ fn assert_asset_loadable(asset: &AccountInfo, collection: Option<&AccountInfo>) 
 }
 
 /// A master edition moves its update authority to the authority PDA, so on top of
-/// the plugins above, nobody else may keep a say over the collection: a plugin
-/// authority held by an address, or an update delegate, survives that move and
-/// can strip the MasterEdition plugin every outstanding prize needs to print.
+/// the plugin checks above, nobody else may keep a say over the collection's
+/// non-permanent plugins: a plugin authority held by an address, or an update
+/// delegate, survives that move and can strip the MasterEdition plugin every
+/// outstanding prize needs to print. `Permanent*` delegates are exempt by policy.
 fn assert_master_edition_loadable(collection: &AccountInfo) -> Result<()> {
     let Some(registry) = fetch_plugin_registry::<BaseCollectionV1>(collection)? else {
         return Ok(());
@@ -163,6 +179,9 @@ fn assert_master_edition_loadable(collection: &AccountInfo) -> Result<()> {
     assert_loadable_plugins(&registry)?;
 
     for record in registry.registry.iter() {
+        if PERMANENT_DELEGATE_PLUGINS.contains(&record.plugin_type) {
+            continue;
+        }
         require!(
             !matches!(record.authority, PluginAuthority::Address { .. }),
             JellybeanError::RetainedItemControl

@@ -1,15 +1,19 @@
 use anchor_lang::prelude::*;
 
-use crate::JellybeanMachine;
+use crate::{JellybeanError, JellybeanMachine, JellybeanState};
 
 /// Sets a new jellybean machine authority.
 #[derive(Accounts)]
 pub struct SetMintAuthority<'info> {
-    /// Gumball Machine account.
-    #[account(mut, has_one = authority)]
+    /// Jellybean Machine account.
+    #[account(
+        mut,
+        has_one = authority,
+        constraint = jellybean_machine.state == JellybeanState::None @ JellybeanError::InvalidState,
+    )]
     jellybean_machine: Account<'info, JellybeanMachine>,
 
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     authority: Signer<'info>,
 
     /// New jellybean machine authority
