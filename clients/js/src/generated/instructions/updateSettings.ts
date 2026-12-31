@@ -111,7 +111,10 @@ export type UpdateSettingsInput<
   TAccountJellybeanMachine extends string = string,
   TAccountAuthority extends string = string,
 > = {
-  /** Gumball machine account. */
+  /**
+   * Jellybean machine account. Locked once the sale goes live so buyers cannot
+   * be front-run with higher print fees or rug-pulled fee splits during draws.
+   */
   jellybeanMachine: Address<TAccountJellybeanMachine>;
   /** Gumball Machine authority. This is the address that controls the upate of the jellybean machine. */
   authority: TransactionSigner<TAccountAuthority>;
@@ -173,7 +176,10 @@ export type ParsedUpdateSettingsInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    /** Gumball machine account. */
+    /**
+     * Jellybean machine account. Locked once the sale goes live so buyers cannot
+     * be front-run with higher print fees or rug-pulled fee splits during draws.
+     */
     jellybeanMachine: TAccountMetas[0];
     /** Gumball Machine authority. This is the address that controls the upate of the jellybean machine. */
     authority: TAccountMetas[1];

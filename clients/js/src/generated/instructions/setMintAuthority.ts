@@ -105,9 +105,9 @@ export type SetMintAuthorityInput<
   TAccountAuthority extends string = string,
   TAccountMintAuthority extends string = string,
 > = {
-  /** Gumball Machine account. */
+  /** Jellybean Machine account. */
   jellybeanMachine: Address<TAccountJellybeanMachine>;
-  /** Gumball Machine authority */
+  /** Jellybean Machine authority */
   authority: TransactionSigner<TAccountAuthority>;
   /** New jellybean machine authority */
   mintAuthority: TransactionSigner<TAccountMintAuthority>;
@@ -172,9 +172,9 @@ export type ParsedSetMintAuthorityInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    /** Gumball Machine account. */
+    /** Jellybean Machine account. */
     jellybeanMachine: TAccountMetas[0];
-    /** Gumball Machine authority */
+    /** Jellybean Machine authority */
     authority: TAccountMetas[1];
     /** New jellybean machine authority */
     mintAuthority: TAccountMetas[2];

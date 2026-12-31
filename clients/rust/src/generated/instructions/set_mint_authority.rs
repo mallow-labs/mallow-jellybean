@@ -13,9 +13,9 @@ pub const SET_MINT_AUTHORITY_DISCRIMINATOR: [u8; 8] = [67, 127, 155, 187, 100, 1
 /// Accounts.
 #[derive(Debug)]
 pub struct SetMintAuthority {
-    /// Gumball Machine account.
+    /// Jellybean Machine account.
     pub jellybean_machine: solana_address::Address,
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     pub authority: solana_address::Address,
     /// New jellybean machine authority
     pub mint_authority: solana_address::Address,
@@ -98,13 +98,13 @@ impl SetMintAuthorityBuilder {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Gumball Machine account.
+    /// Jellybean Machine account.
     #[inline(always)]
     pub fn jellybean_machine(&mut self, jellybean_machine: solana_address::Address) -> &mut Self {
         self.jellybean_machine = Some(jellybean_machine);
         self
     }
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     #[inline(always)]
     pub fn authority(&mut self, authority: solana_address::Address) -> &mut Self {
         self.authority = Some(authority);
@@ -147,9 +147,9 @@ impl SetMintAuthorityBuilder {
 
 /// `set_mint_authority` CPI accounts.
 pub struct SetMintAuthorityCpiAccounts<'a, 'b> {
-    /// Gumball Machine account.
+    /// Jellybean Machine account.
     pub jellybean_machine: &'b solana_account_info::AccountInfo<'a>,
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     pub authority: &'b solana_account_info::AccountInfo<'a>,
     /// New jellybean machine authority
     pub mint_authority: &'b solana_account_info::AccountInfo<'a>,
@@ -159,9 +159,9 @@ pub struct SetMintAuthorityCpiAccounts<'a, 'b> {
 pub struct SetMintAuthorityCpi<'a, 'b> {
     /// The program to invoke.
     pub __program: &'b solana_account_info::AccountInfo<'a>,
-    /// Gumball Machine account.
+    /// Jellybean Machine account.
     pub jellybean_machine: &'b solana_account_info::AccountInfo<'a>,
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     pub authority: &'b solana_account_info::AccountInfo<'a>,
     /// New jellybean machine authority
     pub mint_authority: &'b solana_account_info::AccountInfo<'a>,
@@ -269,7 +269,7 @@ impl<'a, 'b> SetMintAuthorityCpiBuilder<'a, 'b> {
         });
         Self { instruction }
     }
-    /// Gumball Machine account.
+    /// Jellybean Machine account.
     #[inline(always)]
     pub fn jellybean_machine(
         &mut self,
@@ -278,7 +278,7 @@ impl<'a, 'b> SetMintAuthorityCpiBuilder<'a, 'b> {
         self.instruction.jellybean_machine = Some(jellybean_machine);
         self
     }
-    /// Gumball Machine authority
+    /// Jellybean Machine authority
     #[inline(always)]
     pub fn authority(&mut self, authority: &'b solana_account_info::AccountInfo<'a>) -> &mut Self {
         self.instruction.authority = Some(authority);

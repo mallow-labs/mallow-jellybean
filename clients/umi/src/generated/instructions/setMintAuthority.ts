@@ -28,9 +28,9 @@ import {
 
 // Accounts.
 export type SetMintAuthorityInstructionAccounts = {
-  /** Gumball Machine account. */
+  /** Jellybean Machine account. */
   jellybeanMachine: PublicKey | Pda;
-  /** Gumball Machine authority */
+  /** Jellybean Machine authority */
   authority?: Signer;
   /** New jellybean machine authority */
   mintAuthority?: Signer;

@@ -33,7 +33,11 @@ import {
 
 // Accounts.
 export type UpdateSettingsInstructionAccounts = {
-  /** Gumball machine account. */
+  /**
+   * Jellybean machine account. Locked once the sale goes live so buyers cannot
+   * be front-run with higher print fees or rug-pulled fee splits during draws.
+   */
+
   jellybeanMachine: PublicKey | Pda;
   /** Gumball Machine authority. This is the address that controls the upate of the jellybean machine. */
   authority?: Signer;

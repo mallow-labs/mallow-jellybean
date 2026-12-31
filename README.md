@@ -128,7 +128,7 @@ The account is dynamically resized as prizes are added and removed. It is closed
 | State | Value | Description |
 |---|---|---|
 | `None` | `0` | Initial state. Items can be added and removed. Settings can be updated. |
-| `SaleLive` | `1` | Sale is active. Draws are allowed. Items can no longer be added. Settings (URI, fee recipients, print fee config) can still be updated, but the number of fee accounts cannot change. |
+| `SaleLive` | `1` | Sale is active. Draws are allowed. Items, settings, and mint authority can no longer be modified. |
 | `SaleEnded` | `2` | Sale has ended. No further draws. Unsold items can be removed. Buyers can still claim. |
 
 ## Jellybean Machine Lifetime
@@ -156,10 +156,7 @@ The account is dynamically resized as prizes are added and removed. It is closed
                         │     ├── draw (×N)               │
                         │     │   (last draw auto-ends    │
                         │     │    the sale)              │
-                        │     ├── claim_core_item (×N)    │
-                        │     └── update_settings         │
-                        │         (uri/fees only; count   │
-                        │          cannot change)         │
+                        │     └── claim_core_item (×N)    │
                         └──────────────┬──────────────────┘
                                        │ end_sale (or auto)
                                        ▼
@@ -177,7 +174,7 @@ The account is dynamically resized as prizes are added and removed. It is closed
                         └─────────────────────────────────┘
 ```
 
-`set_mint_authority` can be called at any point before `withdraw`.
+`set_mint_authority` can only be called in the `None` state (before the sale starts).
 
 ## Instructions
 
@@ -207,7 +204,7 @@ Initializes a new jellybean machine. The account must be pre-allocated by the pa
 
 ### `update_settings`
 
-Updates the machine's URI, fee accounts, and print fee config. Can only be called in the `None` or `SaleLive` state (not after the sale has ended). The number of fee accounts cannot change after initialization.
+Updates the machine's URI, fee accounts, and print fee config. Can only be called in the `None` state (before the sale starts). The number of fee accounts cannot change after initialization.
 
 **Accounts:**
 

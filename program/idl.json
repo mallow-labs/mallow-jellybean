@@ -732,14 +732,14 @@
         {
           "name": "jellybean_machine",
           "docs": [
-            "Gumball Machine account."
+            "Jellybean Machine account."
           ],
           "writable": true
         },
         {
           "name": "authority",
           "docs": [
-            "Gumball Machine authority"
+            "Jellybean Machine authority"
           ],
           "signer": true,
           "relations": [
@@ -818,7 +818,8 @@
         {
           "name": "jellybean_machine",
           "docs": [
-            "Gumball machine account."
+            "Jellybean machine account. Locked once the sale goes live so buyers cannot",
+            "be front-run with higher print fees or rug-pulled fee splits during draws."
           ],
           "writable": true
         },

@@ -14,7 +14,8 @@ pub const UPDATE_SETTINGS_DISCRIMINATOR: [u8; 8] = [81, 166, 51, 213, 158, 84, 1
 /// Accounts.
 #[derive(Debug)]
 pub struct UpdateSettings {
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     pub jellybean_machine: solana_address::Address,
     /// Gumball Machine authority. This is the address that controls the upate of the jellybean machine.
     pub authority: solana_address::Address,
@@ -107,7 +108,8 @@ impl UpdateSettingsBuilder {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     #[inline(always)]
     pub fn jellybean_machine(&mut self, jellybean_machine: solana_address::Address) -> &mut Self {
         self.jellybean_machine = Some(jellybean_machine);
@@ -157,7 +159,8 @@ impl UpdateSettingsBuilder {
 
 /// `update_settings` CPI accounts.
 pub struct UpdateSettingsCpiAccounts<'a, 'b> {
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     pub jellybean_machine: &'b solana_account_info::AccountInfo<'a>,
     /// Gumball Machine authority. This is the address that controls the upate of the jellybean machine.
     pub authority: &'b solana_account_info::AccountInfo<'a>,
@@ -167,7 +170,8 @@ pub struct UpdateSettingsCpiAccounts<'a, 'b> {
 pub struct UpdateSettingsCpi<'a, 'b> {
     /// The program to invoke.
     pub __program: &'b solana_account_info::AccountInfo<'a>,
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     pub jellybean_machine: &'b solana_account_info::AccountInfo<'a>,
     /// Gumball Machine authority. This is the address that controls the upate of the jellybean machine.
     pub authority: &'b solana_account_info::AccountInfo<'a>,
@@ -274,7 +278,8 @@ impl<'a, 'b> UpdateSettingsCpiBuilder<'a, 'b> {
         });
         Self { instruction }
     }
-    /// Gumball machine account.
+    /// Jellybean machine account. Locked once the sale goes live so buyers cannot
+    /// be front-run with higher print fees or rug-pulled fee splits during draws.
     #[inline(always)]
     pub fn jellybean_machine(
         &mut self,
